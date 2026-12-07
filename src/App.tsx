@@ -75,20 +75,24 @@ const PUZ: [string, string[], string, number][] = [
   ['5rk1/pp4pp/4p3/2R3Q1/3n4/2q4r/P1P2PPP/5RK1 b - - 0 1', ['d4e2', 'g1h1', 'h3h2', 'h1h2', 'f8h8'], 'Жертва ладьи и мат', 1200],
 ];
 
+const P_BASE = ['https:/', 'https://githubusercontent.com', 'lichess-org', 'lila', 'master', 'public', 'piece', 'cburnett'].join('/');
+
 const PIECE_SVG: Record<string, string> = {
-  wK: 'https://wikimedia.org',
-  wQ: 'https://wikimedia.org',
-  wR: 'https://wikimedia.org',
-  wB: 'https://wikimedia.org',
-  wN: 'https://wikimedia.org',
-  wP: 'https://wikimedia.org',
-  bK: 'https://wikimedia.org',
-  bQ: 'https://wikimedia.org',
-  bR: 'https://wikimedia.org',
-  bB: 'https://wikimedia.org',
-  bN: 'https://wikimedia.org',
-  bP: 'https://wikimedia.org',
+  wK: P_BASE + '/wK.svg',
+  wQ: P_BASE + '/wQ.svg',
+  wR: P_BASE + '/wR.svg',
+  wB: P_BASE + '/wB.svg',
+  wN: P_BASE + '/wN.svg',
+  wP: P_BASE + '/wP.svg',
+  bK: P_BASE + '/bK.svg',
+  bQ: P_BASE + '/bQ.svg',
+  bR: P_BASE + '/bR.svg',
+  bB: P_BASE + '/bB.svg',
+  bN: P_BASE + '/bN.svg',
+  bP: P_BASE + '/bP.svg',
 };
+
+
 
 const VAL: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 
