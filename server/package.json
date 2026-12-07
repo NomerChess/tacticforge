@@ -1,0 +1,25 @@
+{
+  "name": "tacticforge-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TacticForge: Node.js + Express + Socket.io multiplayer chess server",
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "dev": "tsx watch index.ts",
+    "start": "tsx index.ts"
+  },
+  "dependencies": {
+    "chess.js": "^1.0.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.14.0",
+    "tsx": "^4.16.0",
+    "typescript": "^5.5.0"
+  }
+}
