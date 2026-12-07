@@ -363,7 +363,8 @@ export default function App() {
       id = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(16).slice(2) + Date.now().toString(16) + 'abcdef0123456789').slice(0, 36);
       localStorage.setItem('tf.id', id);
     }
-    const s = io({ auth: { playerId: id } });
+    const s = io('https://tacticforge-server.onrender.com', { auth: { playerId: id } });
+
     sock.current = s;
     s.on('connect', () => setConn(true)); s.on('disconnect', () => setConn(false)); s.on('connect_error', () => setConn(false));
     s.on('auth:ok', (d) => setMe(d.player));
