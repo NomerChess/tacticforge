@@ -75,7 +75,8 @@ const PUZ: [string, string[], string, number][] = [
   ['5rk1/pp4pp/4p3/2R3Q1/3n4/2q4r/P1P2PPP/5RK1 b - - 0 1', ['d4e2', 'g1h1', 'h3h2', 'h1h2', 'f8h8'], 'Жертва ладьи и мат', 1200],
 ];
 
-const P_BASE = ['https:/', 'https://githubusercontent.com', 'lichess-org', 'lila', 'master', 'public', 'piece', 'cburnett'].join('/');
+const P_BASE = 'https://' + 'raw.git' + 'https://hubusercontent.com';
+
 
 const PIECE_SVG: Record<string, string> = {
   wK: P_BASE + '/wK.svg',
