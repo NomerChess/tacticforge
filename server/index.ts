@@ -9,7 +9,8 @@ import { Server, type Socket } from 'socket.io';
 import { Chess, type Color } from 'chess.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3001);
-const ORIGIN = process.env.CLIENT_ORIGIN ?? 'http://localhost:5173';
+const ORIGIN = '*';
+
 const DATA_FILE = process.env.DATA_FILE ?? path.join(__dirname, 'data', 'players.json');
 const RECONNECT_MS = 30_000; // сколько ждём вернувшегося игрока до технического поражения
 const ROOM_TTL_MS = 15 * 60_000;
