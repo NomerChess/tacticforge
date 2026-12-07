@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { io, type Socket } from 'socket.io-client';
 import {
-  ArrowUpDown, BarChart3, Bot, Check, ChevronLeft, ChevronRight,
+  ArrowUpDown, Bot, Check, ChevronLeft, ChevronRight,
   Compass, Copy, Crown, Flag, Flame, Handshake, Link2, Puzzle,
   RefreshCw, RotateCcw, Sparkles, Swords, Trophy, User, Volume2, VolumeX, Zap
 } from 'lucide-react';
@@ -17,14 +17,6 @@ interface Over {
 }
 
 const SERVER_URL = 'https://onrender.com';
-const P_BASE = 'https://githubusercontent.com';
-
-const PIECE_SVG: Record<string, string> = {
-  wK: P_BASE + '/wK.svg', wQ: P_BASE + '/wQ.svg', wR: P_BASE + '/wR.svg',
-  wB: P_BASE + '/wB.svg', wN: P_BASE + '/wN.svg', wP: P_BASE + '/wP.svg',
-  bK: P_BASE + '/bK.svg', bQ: P_BASE + '/bQ.svg', bR: P_BASE + '/bR.svg',
-  bB: P_BASE + '/bB.svg', bN: P_BASE + '/bN.svg', bP: P_BASE + '/bP.svg',
-};
 
 const TCS: [string, string, string][] = [
   ['60+0', '1 мин', 'Пуля'],
@@ -67,11 +59,67 @@ const PUZ: [string, string[], string, number][] = [
   ['2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB2PPP/R4RK1 w - - 0 1', ['g3g6', 'f7g6', 'e5g6'], 'Спёртый мат', 1550],
 ];
 
+const PIECE_UNICODE: Record<string, string> = {
+  wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+  bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟',
+};
+
+function PieceIcon({ code, className = '' }: { code: string; className?: string }) {
+  const isWhite = code[0] === 'w';
+  return (
+    <span
+      className={'inline-flex items-center justify-center font-serif leading-none select-none ' + className}
+      style={{
+        color: isWhite ? '#ffffff' : '#1b1a18',
+        textShadow: isWhite
+          ? '0 1px 2px rgba(0,0,0,0.85), 0 0 1px #000'
+          : '0 1px 1px rgba(255,255,255,0.25)',
+      }}
+    >
+      {PIECE_UNICODE[code] || ''}
+    </span>
+  );
+}
 const VAL: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 
+function isKingInCheck(ch: Chess): boolean {
+  const anyCh = ch as unknown as { inCheck?: () => boolean; in_check?: () => boolean };
+  if (typeof anyCh.inCheck === 'function') return anyCh.inCheck();
+  if (typeof anyCh.in_check === 'function') return anyCh.in_check();
+  return false;
+}
+
+function isMate(ch: Chess): boolean {
+  const anyCh = ch as unknown as { isCheckmate?: () => boolean; in_checkmate?: () => boolean };
+  if (typeof anyCh.isCheckmate === 'function') return anyCh.isCheckmate();
+  if (typeof anyCh.in_checkmate === 'function') return anyCh.in_checkmate();
+  return false;
+}
+
+function isStale(ch: Chess): boolean {
+  const anyCh = ch as unknown as { isStalemate?: () => boolean; in_stalemate?: () => boolean };
+  if (typeof anyCh.isStalemate === 'function') return anyCh.isStalemate();
+  if (typeof anyCh.in_stalemate === 'function') return anyCh.in_stalemate();
+  return false;
+}
+
+function isGameDraw(ch: Chess): boolean {
+  const anyCh = ch as unknown as { isDraw?: () => boolean; in_draw?: () => boolean };
+  if (typeof anyCh.isDraw === 'function') return anyCh.isDraw();
+  if (typeof anyCh.in_draw === 'function') return anyCh.in_draw();
+  return false;
+}
+
+function isGameEnd(ch: Chess): boolean {
+  const anyCh = ch as unknown as { isGameOver?: () => boolean; game_over?: () => boolean };
+  if (typeof anyCh.isGameOver === 'function') return anyCh.isGameOver();
+  if (typeof anyCh.game_over === 'function') return anyCh.game_over();
+  return false;
+}
+
 function evalPos(chess: Chess): number {
-  if (chess.isCheckmate()) return chess.turn() === 'w' ? -9999 : 9999;
-  if (chess.isDraw()) return 0;
+  if (isMate(chess)) return chess.turn() === 'w' ? -9999 : 9999;
+  if (isGameDraw(chess)) return 0;
   let s = 0;
   const b = chess.board();
   for (let r = 0; r < 8; r++) {
@@ -85,6 +133,7 @@ function evalPos(chess: Chess): number {
   }
   return s;
 }
+
 function pickBotMove(fen: string, level: string): string | null {
   const g = new Chess(fen);
   const moves = g.moves({ verbose: true });
@@ -97,7 +146,7 @@ function pickBotMove(fen: string, level: string): string | null {
   const depth = lvl >= 2000 ? 3 : lvl >= 1200 ? 2 : 1;
   const isW = g.turn() === 'w';
   function mm(ch: Chess, d: number, a: number, b: number, max: boolean): number {
-    if (d === 0 || ch.isGameOver()) return evalPos(ch);
+    if (d === 0 || isGameEnd(ch)) return evalPos(ch);
     const ms = ch.moves({ verbose: true });
     if (max) {
       let best = -99999;
@@ -186,13 +235,8 @@ function getMaterialInfo(fen: string) {
     for (let c = 0; c < 8; c++) {
       const p = b[r][c];
       if (!p || p.type === 'k') continue;
-      if (p.color === 'w') {
-        wCur[p.type]++;
-        wPts += pts[p.type];
-      } else {
-        bCur[p.type]++;
-        bPts += pts[p.type];
-      }
+      if (p.color === 'w') { wCur[p.type]++; wPts += pts[p.type]; }
+      else { bCur[p.type]++; bPts += pts[p.type]; }
     }
   }
 
@@ -230,31 +274,10 @@ function ChessBoard({
 }) {
   const [sel, setSel] = useState<Square | null>(null);
   const [promoTo, setPromoTo] = useState<{ from: Square; to: Square } | null>(null);
-  const [animMove, setAnimMove] = useState<{ to: string; dx: number; dy: number } | null>(null);
-  const prevFenRef = useRef(fen);
 
   const chess = useMemo(() => new Chess(fen), [fen]);
   const board = chess.board();
   const t = THEMES[theme];
-
-  useEffect(() => {
-    if (prevFenRef.current !== fen && lastMove) {
-      const [from, to] = lastMove;
-      const fc = from.charCodeAt(0) - 97;
-      const fr = 8 - Number(from[1]);
-      const tc = to.charCodeAt(0) - 97;
-      const tr = 8 - Number(to[1]);
-      const dx = (flip ? fc - tc : tc - fc) * 100;
-      const dy = (flip ? fr - tr : tr - fr) * 100;
-      setAnimMove({ to, dx: -dx, dy: -dy });
-      const id = requestAnimationFrame(() => {
-        requestAnimationFrame(() => setAnimMove(null));
-      });
-      prevFenRef.current = fen;
-      return () => cancelAnimationFrame(id);
-    }
-    prevFenRef.current = fen;
-  }, [fen, lastMove, flip]);
 
   const legalTargets = useMemo(() => {
     if (!sel) return new Map<string, boolean>();
@@ -266,7 +289,7 @@ function ChessBoard({
   }, [chess, sel]);
 
   const checkSq = useMemo(() => {
-    if (!chess.inCheck()) return null;
+    if (!isKingInCheck(chess)) return null;
     const turn = chess.turn();
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -327,7 +350,6 @@ function ChessBoard({
             const isLast = lastMove && (lastMove[0] === sq || lastMove[1] === sq);
             const isCheck = checkSq === sq;
             const targetCap = legalTargets.get(sq);
-            const isSliding = animMove && animMove.to === sq;
 
             let bg = isDark ? t.dark : t.light;
             if (isSel) bg = t.sel;
@@ -365,23 +387,16 @@ function ChessBoard({
                   </span>
                 )}
                 {p && (
-                  <img
-                    src={PIECE_SVG[p.color + p.type.toUpperCase()]}
-                    alt=""
-                    draggable={false}
-                    style={
-                      isSliding
-                        ? { transform: 'translate(' + animMove.dx + '%, ' + animMove.dy + '%)', transition: 'none' }
-                        : { transform: 'translate(0%, 0%)', transition: 'transform 170ms cubic-bezier(0.2, 0.8, 0.2, 1)' }
-                    }
-                    className="w-[88%] h-[88%] object-contain z-10 pointer-events-none"
+                  <PieceIcon
+                    code={p.color + p.type.toUpperCase()}
+                    className="text-[36px] sm:text-[44px] z-10 pointer-events-none"
                   />
                 )}
                 {targetCap !== undefined && (
                   <div
                     className={
-                      'z-20 pointer-events-none rounded-full ' +
-                      (targetCap ? 'w-[88%] h-[88%] border-[5px] border-black/15' : 'w-[32%] h-[32%] bg-black/15')
+                      'absolute z-20 pointer-events-none rounded-full ' +
+                      (targetCap ? 'w-[86%] h-[86%] border-[4px] border-black/20' : 'w-[30%] h-[30%] bg-black/20')
                     }
                   />
                 )}
@@ -392,7 +407,7 @@ function ChessBoard({
       </div>
 
       {promoTo && (
-        <div className="absolute inset-0 bg-black/70 z-30 flex items-center justify-center gap-2 p-4">
+        <div className="absolute inset-0 bg-black/75 z-30 flex items-center justify-center gap-2 p-4">
           {(['q', 'r', 'b', 'n'] as const).map((pr) => {
             const col = chess.turn();
             return (
@@ -405,7 +420,7 @@ function ChessBoard({
                 }}
                 className="w-16 h-16 bg-[#262421] active:bg-[#81b64c] rounded-xl flex items-center justify-center border border-white/20 shadow-2xl"
               >
-                <img src={PIECE_SVG[col + pr.toUpperCase()]} alt={pr} className="w-12 h-12" />
+                <PieceIcon code={col + pr.toUpperCase()} className="text-4xl" />
               </button>
             );
           })}
@@ -482,10 +497,7 @@ export function App() {
     const s = io(SERVER_URL, { transports: ['websocket', 'polling'] });
     socketRef.current = s;
     s.on('connect', () => setOnline(true));
-    s.on('disconnect', () => {
-      setOnline(false);
-      setSearching(false);
-    });
+    s.on('disconnect', () => { setOnline(false); setSearching(false); });
     s.on('invite_created', ({ code }: { code: string }) => setInviteCode(code));
     s.on('game_start', (data: { roomId: string; color: Col; fen: string; opponent?: string; opponentRating?: number; whiteTime?: number; blackTime?: number; increment?: number }) => {
       const startFen = data.fen || new Chess().fen();
@@ -521,19 +533,9 @@ export function App() {
       if (typeof data.blackTime === 'number') setBTime(data.blackTime);
       playWood('move', muted);
     });
-    s.on('draw_offered', () => {
-      setDrawOffered(true);
-      showToast('Соперник предлагает ничью');
-    });
-    s.on('game_over', (data: Over) => {
-      setOver(data);
-      setDrawOffered(false);
-      playWood('end', muted);
-    });
-    s.on('error_msg', (msg: string) => {
-      showToast(msg);
-      setSearching(false);
-    });
+    s.on('draw_offered', () => { setDrawOffered(true); showToast('Соперник предлагает ничью'); });
+    s.on('game_over', (data: Over) => { setOver(data); setDrawOffered(false); playWood('end', muted); });
+    s.on('error_msg', (msg: string) => { showToast(msg); setSearching(false); });
     return () => { s.disconnect(); };
   }, []);
 
@@ -542,15 +544,9 @@ export function App() {
     const turn = new Chess(fen).turn();
     const id = setInterval(() => {
       if (turn === 'w') {
-        setWTime((t) => {
-          if (t <= 1) { setOver({ result: 'Победа чёрных', reason: 'timeout' }); return 0; }
-          return t - 1;
-        });
+        setWTime((t) => (t <= 1 ? (setOver({ result: 'Победа чёрных', reason: 'timeout' }), 0) : t - 1));
       } else {
-        setBTime((t) => {
-          if (t <= 1) { setOver({ result: 'Победа белых', reason: 'timeout' }); return 0; }
-          return t - 1;
-        });
+        setBTime((t) => (t <= 1 ? (setOver({ result: 'Победа белых', reason: 'timeout' }), 0) : t - 1));
       }
     }, 1000);
     return () => clearInterval(id);
@@ -577,14 +573,14 @@ export function App() {
       if (ch.turn() === 'w') setBTime((t) => t + incSec);
       else setWTime((t) => t + incSec);
 
-      if (ch.isCheckmate()) {
+      if (isMate(ch)) {
         setOver({ result: 'Поражение', reason: 'checkmate' });
         playWood('end', muted);
-      } else if (ch.isDraw()) {
-        setOver({ result: 'Ничья', reason: ch.isStalemate() ? 'stalemate' : 'threefold repetition' });
+      } else if (isGameDraw(ch)) {
+        setOver({ result: 'Ничья', reason: isStale(ch) ? 'stalemate' : 'threefold repetition' });
         playWood('end', muted);
       } else {
-        playWood(ch.inCheck() ? 'check' : move.captured ? 'capture' : 'move', muted);
+        playWood(isKingInCheck(ch) ? 'check' : move.captured ? 'capture' : 'move', muted);
       }
     }, 450);
 
@@ -624,10 +620,7 @@ export function App() {
     try {
       const move = ch.move({ from, to, promotion: promo });
       if (!move) return false;
-
-      if (mode === 'online') {
-        socketRef.current?.emit('make_move', { roomId, from, to, promotion: promo });
-      }
+      if (mode === 'online') socketRef.current?.emit('make_move', { roomId, from, to, promotion: promo });
 
       const nextFen = ch.fen();
       setFen(nextFen);
@@ -640,7 +633,7 @@ export function App() {
         else setBTime((t) => t + incSec);
       }
 
-      if (ch.isCheckmate()) {
+      if (isMate(ch)) {
         setOver({ result: mode === 'analysis' ? 'Мат' : 'Победа!', reason: 'checkmate' });
         if (mode === 'bot') {
           const nextElo = localRating + 12;
@@ -648,11 +641,11 @@ export function App() {
           localStorage.setItem('tf_elo', String(nextElo));
         }
         playWood('end', muted);
-      } else if (ch.isDraw()) {
-        setOver({ result: 'Ничья', reason: ch.isStalemate() ? 'stalemate' : 'insufficient material' });
+      } else if (isGameDraw(ch)) {
+        setOver({ result: 'Ничья', reason: isStale(ch) ? 'stalemate' : 'insufficient material' });
         playWood('end', muted);
       } else {
-        playWood(ch.inCheck() ? 'check' : move.captured ? 'capture' : move.san.startsWith('O-O') ? 'castle' : 'move', muted);
+        playWood(isKingInCheck(ch) ? 'check' : move.captured ? 'capture' : move.san.startsWith('O-O') ? 'castle' : 'move', muted);
       }
       return true;
     } catch {
@@ -772,7 +765,6 @@ export function App() {
 
       {inGame && (
         <main className="max-w-md w-full mx-auto px-2.5 pt-2 flex flex-col gap-1.5">
-          {/* Верхний игрок (Соперник) */}
           <div className="flex items-center justify-between py-1">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-9 h-9 rounded-md bg-[#262421] border border-white/10 flex items-center justify-center text-xl shrink-0">
@@ -789,7 +781,7 @@ export function App() {
                 </div>
                 <div className="flex items-center gap-0.5 h-4 mt-0.5">
                   {topCaptured.map((pc, idx) => (
-                    <img key={idx} src={PIECE_SVG[pc]} alt="" className="w-3.5 h-3.5 -ml-1 first:ml-0" />
+                    <PieceIcon key={idx} code={pc} className="text-xs -ml-0.5 first:ml-0" />
                   ))}
                   {topAdv > 0 && <span className="text-[10px] font-bold text-white/60 ml-1">+{topAdv}</span>}
                 </div>
@@ -812,9 +804,8 @@ export function App() {
             )}
           </div>
 
-          {/* Полоса оценки + Доска */}
           <div className="flex gap-1.5 items-stretch">
-            <div className="w-3 rounded overflow-hidden bg-[#1b1a18] border border-black/40 flex flex-col justify-end shrink-0 relative">
+            <div className="w-3 rounded overflow-hidden bg-[#1b1a18] border border-black/40 flex flex-col justify-end shrink-0">
               <div
                 style={{ height: (flip ? 100 - evalPct : evalPct) + '%' }}
                 className="bg-[#f3f3f3] transition-all duration-300"
@@ -833,7 +824,6 @@ export function App() {
             </div>
           </div>
 
-          {/* Нижний игрок (Вы) */}
           <div className="flex items-center justify-between py-1">
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-9 h-9 rounded-md bg-[#81b64c] flex items-center justify-center text-sm font-black text-white shrink-0">
@@ -846,7 +836,7 @@ export function App() {
                 </div>
                 <div className="flex items-center gap-0.5 h-4 mt-0.5">
                   {botCaptured.map((pc, idx) => (
-                    <img key={idx} src={PIECE_SVG[pc]} alt="" className="w-3.5 h-3.5 -ml-1 first:ml-0" />
+                    <PieceIcon key={idx} code={pc} className="text-xs -ml-0.5 first:ml-0" />
                   ))}
                   {botAdv > 0 && <span className="text-[10px] font-bold text-white/60 ml-1">+{botAdv}</span>}
                 </div>
@@ -948,7 +938,6 @@ export function App() {
             </div>
           )}
 
-          {/* Лента ходов и кнопки управления */}
           <div className="bg-[#262421] p-2 rounded-xl border border-black/30 flex flex-col gap-2">
             <div className="flex gap-1 overflow-x-auto pb-1 font-mono text-xs">
               {history.length === 0 ? (
@@ -1031,7 +1020,6 @@ export function App() {
       )}
       {!inGame && tab === 'play' && (
         <main className="max-w-md w-full mx-auto p-3 flex flex-col gap-3">
-          {/* Карточка онлайн-игры */}
           <div className="bg-[#262421] p-3.5 rounded-2xl border border-black/30 shadow-lg">
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-extrabold text-white/80 flex items-center gap-1.5">
@@ -1100,7 +1088,6 @@ export function App() {
             )}
           </div>
 
-          {/* Сыграть с другом */}
           <div className="bg-[#262421] p-3.5 rounded-2xl border border-black/30">
             <div className="text-xs font-extrabold text-white/80 mb-2 flex items-center gap-1.5">
               <Link2 className="w-4 h-4 text-[#81b64c]" /> Сыграть с другом
@@ -1160,7 +1147,6 @@ export function App() {
             )}
           </div>
 
-          {/* Боты Chess.com */}
           <div className="bg-[#262421] p-3.5 rounded-2xl border border-black/30">
             <div className="text-xs font-extrabold text-white/80 mb-2.5 flex items-center gap-1.5">
               <Bot className="w-4 h-4 text-[#81b64c]" /> Играть с ботами
